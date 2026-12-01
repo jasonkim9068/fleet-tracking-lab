@@ -1,0 +1,37 @@
+import {test,expect} from '@playwright/test';
+import {mkdir} from 'node:fs/promises';
+const dir='docs/screenshots';
+test('playback, signal recovery and event filtering',async({page})=>{
+ await page.setViewportSize({width:1360,height:1000});
+ await page.goto('/');
+ await expect(page.getByRole('heading',{name:'Fleet monitor'})).toBeVisible();
+ await mkdir(dir,{recursive:true});
+ await page.screenshot({path:dir+'/01-fleet-monitor.png',fullPage:true,animations:'disabled'});
+ await page.getByLabel('Vehicle status').selectOption('Signal stale');
+ await expect(page.getByLabel('Selected vehicle')).toContainText('Last known position');
+ await page.getByLabel('Event type').selectOption('signal');
+ await expect(page.getByText('Location feed stale')).toBeVisible();
+ await expect(page.getByText('Arrived at West Yard')).toHaveCount(0);
+ await page.screenshot({path:dir+'/02-signal-investigation.png',fullPage:true,animations:'disabled'});
+ await page.getByLabel('Replay minute').fill('14');
+ await expect(page.getByText('Location feed restored')).toBeVisible();
+ await expect(page.getByText('No vehicles match this status.')).toBeVisible();
+ await page.getByLabel('Vehicle status').selectOption('All');
+ await page.getByRole('button',{name:/FLT-203/}).click();
+ await expect(page.getByLabel('Selected vehicle')).toContainText('Current simulated position');
+ await page.getByRole('button',{name:'Play simulation'}).click();
+ await expect.poll(async()=>Number(await page.getByLabel('Replay minute').inputValue())).toBeGreaterThan(14);
+ await page.getByRole('button',{name:'Pause simulation'}).click();
+ await page.getByRole('button',{name:'Reset'}).click();
+ await expect(page.getByLabel('Replay minute')).toHaveValue('0');
+});
+test('mobile controls are accessible without page overflow',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/');
+ await expect(page.getByRole('heading',{name:'Fleet monitor'})).toBeVisible();
+ await page.getByRole('button',{name:'Step',exact:true}).click();
+ await expect(page.getByLabel('Replay minute')).toHaveValue('1');
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ await mkdir(dir,{recursive:true});
+ await page.screenshot({path:dir+'/03-mobile.png',fullPage:true,animations:'disabled'});
+});
